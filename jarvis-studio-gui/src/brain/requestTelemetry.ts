@@ -12,7 +12,7 @@ export interface TokenUsage {
 
 type Event =
   | { kind: "request"; at: number; provider: string; model: string; latencyMs: number; outcome: "success" | "failure"; usage?: TokenUsage; fallback?: boolean }
-  | { kind: "hedge" | "local_action" | "duplicate_prevented"; at: number };
+  | { kind: "hedge" | "fallback" | "local_action" | "duplicate_prevented"; at: number };
 
 const KEY = "jarvis.request-telemetry.v1";
 const MAX_EVENTS = 500;
@@ -70,6 +70,7 @@ export function recordRequest(input: {
 }
 
 export function recordHedge(): void { push({ kind: "hedge", at: Date.now() }); }
+export function recordFallback(): void { push({ kind: "fallback", at: Date.now() }); }
 export function recordLocalAction(): void { push({ kind: "local_action", at: Date.now() }); }
 export function recordDuplicatePrevented(): void { push({ kind: "duplicate_prevented", at: Date.now() }); }
 
@@ -85,7 +86,7 @@ export function snapshot(now = Date.now()) {
       requests: requests.length,
       successful: requests.filter((e) => e.outcome === "success").length,
       failed: requests.filter((e) => e.outcome === "failure").length,
-      fallbacks: requests.filter((e) => e.fallback).length,
+      fallbacks: today.filter((e) => e.kind === "fallback").length,
       inputTokens: sum("inputTokens"),
       outputTokens: sum("outputTokens"),
       cachedTokens: sum("cachedTokens"),
