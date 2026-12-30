@@ -45,6 +45,7 @@ import { chatOverLadder } from "../ask";
 import { agentMessage, PC_AGENT, type AgentMessage } from "../agents";
 import type { AgentResult } from "../results";
 import type { WorkflowJournal } from "../workflow";
+import { recordLocalAction } from "../requestTelemetry";
 
 export function informationOnly(spec: ActionSpec): boolean {
   if (spec.type === "schedule") return ["get", "list", "show"].includes(String(spec.do ?? "get"));
@@ -125,6 +126,14 @@ export interface DispatchDeps {
  * from ~40 places, and the whole point of `onDispatched` is that nobody has to
  * remember to wire a new one up.
  */
+const LOCAL_ACTION_TYPES = new Set([
+  "read_agent_result", "set_location", "clipboard", "read_file", "list_dir",
+  "remember", "forget", "ui", "schedule", "agenda", "clock", "reminder",
+  "screen", "set_volume", "system", "power", "device", "time", "day",
+  "routine", "add", "remove", "run", "playbook", "open_app", "close_app",
+  "open_file",
+]);
+
 export async function dispatch(spec: ActionSpec, deps: DispatchDeps): Promise<ToolResult> {
   const result: ToolResult =
     deps.informationOnly && !informationOnly(spec)
@@ -134,6 +143,7 @@ export async function dispatch(spec: ActionSpec, deps: DispatchDeps): Promise<To
           summary: "Information-only consultation cannot change anything or call another helper.",
         }
       : await dispatchInner(spec, deps);
+  if (result.ok && LOCAL_ACTION_TYPES.has(spec.type)) recordLocalAction();
   try {
     deps.onDispatched?.(spec, result);
   } catch {

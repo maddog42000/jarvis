@@ -31,6 +31,7 @@ import { recordRemap } from "./modelRemap";
 import { markModelDead } from "./providers/catalog";
 import { EXTRA_PROVIDERS, isCompatProvider } from "./providers/openaiCompat";
 import { markNoTools } from "./modelRanker";
+import { recordFallback, recordHedge, recordRequest } from "./requestTelemetry";
 
 /** Raised when the whole ladder is spent. Its message is the honest wait time. */
 export class ExhaustedError extends Error {
@@ -226,6 +227,7 @@ export async function chatOverLadder(
         // window — exactly the silent fallback this is here to surface.
         const head = allRoutes[0]!;
         if (route.model !== head.model || route.provider !== head.provider) {
+          recordFallback();
           // lastError is null when the preferred route never ran this turn because
           // quota had already benched it — say that instead of printing "null".
           const why = lastError
@@ -282,13 +284,32 @@ export async function chatOverLadder(
   ): Promise<{ reply: LLMReply; route: quota.Route; ms: number }> {
     type Settled = { ok: true; reply: LLMReply } | { ok: false; err: unknown };
     const started = Date.now();
-    const ask = (route: quota.Route, signal: AbortSignal): Promise<Settled> =>
-      providerFor(cfg, route.provider)
+    const ask = (route: quota.Route, signal: AbortSignal): Promise<Settled> => {
+      const requestStarted = Date.now();
+      return providerFor(cfg, route.provider)
         .chat(convo, tools, { ...opts, model: route.model, keyIndex: route.keyIndex, signal })
         .then(
-          (reply): Settled => ({ ok: true, reply }),
-          (err: unknown): Settled => ({ ok: false, err }),
+          (reply): Settled => {
+            recordRequest({
+              provider: route.provider,
+              model: route.model,
+              latencyMs: Date.now() - requestStarted,
+              outcome: "success",
+              usage: reply.usage,
+            });
+            return { ok: true, reply };
+          },
+          (err: unknown): Settled => {
+            recordRequest({
+              provider: route.provider,
+              model: route.model,
+              latencyMs: Date.now() - requestStarted,
+              outcome: "failure",
+            });
+            return { ok: false, err };
+          },
         );
+    };
     const ctlA = linkedAbort(opts?.signal);
     const a = ask(first, ctlA.signal);
     const early = backup
@@ -300,6 +321,7 @@ export async function chatOverLadder(
       return { reply: early.reply, route: first, ms: Date.now() - started };
     }
     const hedge = backup!;
+    recordHedge();
     const hedgeStart = Date.now();
     console.info(
       `[route] ${first.provider}/${first.model} slow (>${HEDGE_AFTER_MS}ms) — also asking ${hedge.provider}/${hedge.model}`,

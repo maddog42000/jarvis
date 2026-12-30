@@ -8,6 +8,7 @@ import {
 } from "../brain/platform";
 import { modelClassFor } from "../brain/modelPolicy";
 import * as quota from "../brain/quota";
+import * as telemetry from "../brain/requestTelemetry";
 import { normalizeWakeSensitivity } from "../brain/platform/wakeword";
 import {
   loadSkills,
@@ -196,6 +197,39 @@ function QuotaPanel() {
   );
 }
 
+function RequestTelemetryPanel() {
+  const [snap, setSnap] = useState(() => telemetry.snapshot());
+  useEffect(() => {
+    const t = setInterval(() => setSnap(telemetry.snapshot()), 5000);
+    return () => clearInterval(t);
+  }, []);
+  const d = snap.today;
+  const recent = (snap.recent || []).filter((e) => e.kind === "request").slice(0, 6);
+  return (
+    <Group title="Request & token monitor">
+      <div className="sp-field">
+        <div className="sp-status">
+          <span className="sp-lamp sp-lamp--on">{d.requests} model requests today</span>
+          <button type="button" className="sp-btn sp-btn--quiet" onClick={() => { telemetry.clearTelemetry(); setSnap(telemetry.snapshot()); }}>Reset</button>
+        </div>
+        <div className="sp-table">
+          <div className="quota-row"><span>Session requests</span><span>{snap.session.requests} ({snap.session.failed} failed)</span></div>
+          <div className="quota-row"><span>Session input / output</span><span>{snap.session.inputTokens.toLocaleString()} / {snap.session.outputTokens.toLocaleString()}</span></div>
+          <div className="quota-row"><span>Input tokens today</span><span>{d.inputTokens.toLocaleString()}</span></div>
+          <div className="quota-row"><span>Output tokens</span><span>{d.outputTokens.toLocaleString()}</span></div>
+          <div className="quota-row"><span>Cached / reasoning</span><span>{d.cachedTokens.toLocaleString()} / {d.reasoningTokens.toLocaleString()}</span></div>
+          <div className="quota-row"><span>Failed attempts / fallbacks</span><span>{d.failed} / {d.fallbacks}</span></div>
+          <div className="quota-row"><span>Hedges / local actions</span><span>{d.hedges} / {d.localActions}</span></div>
+          <div className="quota-row"><span>Average latency</span><span>{d.avgLatencyMs} ms</span></div>
+          <div className="quota-row"><span>Estimated cost</span><span>$0.00*</span></div>
+        </div>
+        {recent.length > 0 && <div className="sp-table">{recent.map((e, i) => <div className="quota-row" key={`${e.at}-${i}`}><span className="quota-route">{e.provider}/{e.model}</span><span className="quota-eta">{e.outcome} · {e.latencyMs} ms · {e.usage?.inputTokens ?? "?"}/{e.usage?.outputTokens ?? "?"} tokens</span></div>)}</div>}
+        <More>{d.costNote} Token totals are provider-reported only. Prompts, API keys and headers are never stored. Monitoring is local and makes no extra network or AI calls.</More>
+      </div>
+    </Group>
+  );
+}
+
 /**
  * Smart routing (brain/modelRanker.ts). Every model the keys reach is ranked from
  * benchmarks (an LLM with Google Search only estimates the ones the catalog lacks);
@@ -348,7 +382,7 @@ export default function Settings({
   const [providerMode, setProviderMode] = useState(
     sysInfo.provider_mode || (IS_MOBILE ? "auto" : "groq"),
   );
-  const [wakeWordOn, setWakeWordOn] = useState(sysInfo.wake_word !== false);
+  const [wakeWordOn, setWakeWordOn] = useState(sysInfo.wake_word === true);
   const [wakeSensitivity, setWakeSensitivity] = useState(
     normalizeWakeSensitivity(sysInfo.wake_sensitivity),
   );
@@ -804,6 +838,7 @@ export default function Settings({
     <>
       <RoutingSection routing={sysInfo.routing} onRerank={onRerankModels} />
       <QuotaPanel />
+      <RequestTelemetryPanel />
     </>
   );
 
@@ -951,7 +986,7 @@ export default function Settings({
               label="“Hey Jarvis” wake word"
               checked={wakeWordOn}
               onChange={setWakeWordOn}
-              hint="Listens on the phone itself. Nothing is sent until it hears the wake word."
+              hint="Off by default. When enabled, listens on the phone itself and sends detected speech for transcription."
             />
             <Field label={`Wake word sensitivity: ${wakeSensitivity}`}>
               <input

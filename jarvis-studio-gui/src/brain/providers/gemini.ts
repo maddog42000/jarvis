@@ -275,7 +275,15 @@ interface GeminiPart {
 }
 
 function parseResponse(
-  json: { candidates?: Array<{ content?: { parts?: GeminiPart[] } }> } | null,
+  json: {
+    candidates?: Array<{ content?: { parts?: GeminiPart[] } }>;
+    usageMetadata?: {
+      promptTokenCount?: number;
+      candidatesTokenCount?: number;
+      cachedContentTokenCount?: number;
+      thoughtsTokenCount?: number;
+    };
+  } | null,
 ): LLMReply {
   const parts = json?.candidates?.[0]?.content?.parts ?? [];
   let text = "";
@@ -292,5 +300,15 @@ function parseResponse(
       });
     }
   }
-  return { text: text.trim(), toolCalls };
+  const usage = json?.usageMetadata;
+  return {
+    text: text.trim(),
+    toolCalls,
+    ...(usage ? { usage: {
+      inputTokens: usage.promptTokenCount,
+      outputTokens: usage.candidatesTokenCount,
+      cachedTokens: usage.cachedContentTokenCount,
+      reasoningTokens: usage.thoughtsTokenCount,
+    } } : {}),
+  };
 }
