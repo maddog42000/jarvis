@@ -2437,7 +2437,7 @@ export function useBrain() {
   // native engine listens locally for free; on detection we record the command,
   // transcribe it (Groq Whisper or Vertex Chirp) and hand it to the brain.
   const [wakeTriggered, setWakeTriggered] = useState(0);
-  const alwaysOn = stored.wakeWord !== false; // default ON once a key exists
+  const alwaysOn = stored.wakeWord === true; // opt-in only; missing setting defaults OFF
   const setAlwaysOnMode = useCallback((on) => {
     setStored((prev) => {
       const next = { ...prev, wakeWord: Boolean(on) };

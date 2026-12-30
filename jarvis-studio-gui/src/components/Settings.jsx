@@ -382,7 +382,7 @@ export default function Settings({
   const [providerMode, setProviderMode] = useState(
     sysInfo.provider_mode || (IS_MOBILE ? "auto" : "groq"),
   );
-  const [wakeWordOn, setWakeWordOn] = useState(sysInfo.wake_word !== false);
+  const [wakeWordOn, setWakeWordOn] = useState(sysInfo.wake_word === true);
   const [wakeSensitivity, setWakeSensitivity] = useState(
     normalizeWakeSensitivity(sysInfo.wake_sensitivity),
   );
@@ -986,7 +986,7 @@ export default function Settings({
               label="“Hey Jarvis” wake word"
               checked={wakeWordOn}
               onChange={setWakeWordOn}
-              hint="Listens on the phone itself. Nothing is sent until it hears the wake word."
+              hint="Off by default. When enabled, listens on the phone itself and sends detected speech for transcription."
             />
             <Field label={`Wake word sensitivity: ${wakeSensitivity}`}>
               <input
