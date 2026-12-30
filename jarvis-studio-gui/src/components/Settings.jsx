@@ -213,7 +213,9 @@ function RequestTelemetryPanel() {
           <button type="button" className="sp-btn sp-btn--quiet" onClick={() => { telemetry.clearTelemetry(); setSnap(telemetry.snapshot()); }}>Reset</button>
         </div>
         <div className="sp-table">
-          <div className="quota-row"><span>Input tokens</span><span>{d.inputTokens.toLocaleString()}</span></div>
+          <div className="quota-row"><span>Session requests</span><span>{snap.session.requests} ({snap.session.failed} failed)</span></div>
+          <div className="quota-row"><span>Session input / output</span><span>{snap.session.inputTokens.toLocaleString()} / {snap.session.outputTokens.toLocaleString()}</span></div>
+          <div className="quota-row"><span>Input tokens today</span><span>{d.inputTokens.toLocaleString()}</span></div>
           <div className="quota-row"><span>Output tokens</span><span>{d.outputTokens.toLocaleString()}</span></div>
           <div className="quota-row"><span>Cached / reasoning</span><span>{d.cachedTokens.toLocaleString()} / {d.reasoningTokens.toLocaleString()}</span></div>
           <div className="quota-row"><span>Failed attempts / fallbacks</span><span>{d.failed} / {d.fallbacks}</span></div>
