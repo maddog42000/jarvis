@@ -107,7 +107,8 @@
         <service
             android:name="com.jarvis.phone.WakeWordService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone"
+            android:stopWithTask="true" />
 
         <!-- Native task identity/checkpoints and an always-visible emergency STOP.
              It never bypasses the keyguard or blindly repeats an uncertain action. -->
