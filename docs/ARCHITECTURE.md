@@ -46,6 +46,7 @@ edited, imported or shipped.
 | Turn loop | `index.ts`, `loop.ts`, `ask.ts` | The observe→act orchestration ported from `main.py` |
 | Config | `config.ts`, `resolveConfig.ts`, `configSecrets.ts` | What provider/model we'd *like* to use; secrets live in the Keystore (see §5) |
 | Route ladder | `routes.ts`, `quota.ts`, `modelPolicy.ts`, `modelCatalog.ts`, `modelRanker.ts` | What we actually try, in what order (see §2) |
+| Request telemetry | `requestTelemetry.ts`, `ask.ts`, provider response parsers | Bounded local request/token counters; provider-reported usage only. Chat ladder coverage, not native operator or speech transcription. |
 | Providers | `providers/{gemini,groq,vertexAuth,models}.ts` | Ported from `llm/*_bridge.py` |
 | Tools | `tools/registry.ts`, `tools/dispatch.ts`, `tools/http.ts` | One advertisement point, one execution point (see §3) |
 | Phone operator | `operator/controller.ts` → **Kotlin** `OperatorCore.kt` / `NativeOperator.kt` | Drives other apps — the loop is native (see §4) |
