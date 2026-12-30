@@ -158,6 +158,12 @@ export class OpenAICompatProvider implements LLMProvider {
           tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>;
         };
       }>;
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        prompt_tokens_details?: { cached_tokens?: number };
+        completion_tokens_details?: { reasoning_tokens?: number };
+      };
     } | null;
     const msg = json?.choices?.[0]?.message ?? {};
     const toolCalls: ToolCall[] = (msg.tool_calls ?? []).map((tc, i) => ({
@@ -176,7 +182,17 @@ export class OpenAICompatProvider implements LLMProvider {
       });
     }
     quota.onSuccess(route);
-    return { text, toolCalls };
+    const usage = json?.usage;
+    return {
+      text,
+      toolCalls,
+      ...(usage ? { usage: {
+        inputTokens: usage.prompt_tokens,
+        outputTokens: usage.completion_tokens,
+        cachedTokens: usage.prompt_tokens_details?.cached_tokens,
+        reasoningTokens: usage.completion_tokens_details?.reasoning_tokens,
+      } } : {}),
+    };
   }
 }
 
