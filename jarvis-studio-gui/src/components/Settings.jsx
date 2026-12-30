@@ -8,6 +8,7 @@ import {
 } from "../brain/platform";
 import { modelClassFor } from "../brain/modelPolicy";
 import * as quota from "../brain/quota";
+import * as telemetry from "../brain/requestTelemetry";
 import { normalizeWakeSensitivity } from "../brain/platform/wakeword";
 import {
   loadSkills,
@@ -191,6 +192,37 @@ function QuotaPanel() {
           A route is one model on one key. After a rate limit JARVIS rests that route and uses the
           next one instead of failing. Clearing only helps if you&apos;ve fixed the cause.
         </More>
+      </div>
+    </Group>
+  );
+}
+
+function RequestTelemetryPanel() {
+  const [snap, setSnap] = useState(() => telemetry.snapshot());
+  useEffect(() => {
+    const t = setInterval(() => setSnap(telemetry.snapshot()), 5000);
+    return () => clearInterval(t);
+  }, []);
+  const d = snap.today;
+  const recent = (snap.recent || []).filter((e) => e.kind === "request").slice(0, 6);
+  return (
+    <Group title="Request & token monitor">
+      <div className="sp-field">
+        <div className="sp-status">
+          <span className="sp-lamp sp-lamp--on">{d.requests} model requests today</span>
+          <button type="button" className="sp-btn sp-btn--quiet" onClick={() => { telemetry.clearTelemetry(); setSnap(telemetry.snapshot()); }}>Reset</button>
+        </div>
+        <div className="sp-table">
+          <div className="quota-row"><span>Input tokens</span><span>{d.inputTokens.toLocaleString()}</span></div>
+          <div className="quota-row"><span>Output tokens</span><span>{d.outputTokens.toLocaleString()}</span></div>
+          <div className="quota-row"><span>Cached / reasoning</span><span>{d.cachedTokens.toLocaleString()} / {d.reasoningTokens.toLocaleString()}</span></div>
+          <div className="quota-row"><span>Failed attempts / fallbacks</span><span>{d.failed} / {d.fallbacks}</span></div>
+          <div className="quota-row"><span>Hedges / local actions</span><span>{d.hedges} / {d.localActions}</span></div>
+          <div className="quota-row"><span>Average latency</span><span>{d.avgLatencyMs} ms</span></div>
+          <div className="quota-row"><span>Estimated cost</span><span>$0.00*</span></div>
+        </div>
+        {recent.length > 0 && <div className="sp-table">{recent.map((e, i) => <div className="quota-row" key={`${e.at}-${i}`}><span className="quota-route">{e.provider}/{e.model}</span><span className="quota-eta">{e.outcome} · {e.latencyMs} ms · {e.usage?.inputTokens ?? "?"}/{e.usage?.outputTokens ?? "?"} tokens</span></div>)}</div>}
+        <More>{d.costNote} Token totals are provider-reported only. Prompts, API keys and headers are never stored. Monitoring is local and makes no extra network or AI calls.</More>
       </div>
     </Group>
   );
@@ -804,6 +836,7 @@ export default function Settings({
     <>
       <RoutingSection routing={sysInfo.routing} onRerank={onRerankModels} />
       <QuotaPanel />
+      <RequestTelemetryPanel />
     </>
   );
 
