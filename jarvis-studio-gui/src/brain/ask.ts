@@ -31,7 +31,7 @@ import { recordRemap } from "./modelRemap";
 import { markModelDead } from "./providers/catalog";
 import { EXTRA_PROVIDERS, isCompatProvider } from "./providers/openaiCompat";
 import { markNoTools } from "./modelRanker";
-import { recordHedge, recordRequest } from "./requestTelemetry";
+import { recordFallback, recordHedge, recordRequest } from "./requestTelemetry";
 
 /** Raised when the whole ladder is spent. Its message is the honest wait time. */
 export class ExhaustedError extends Error {
@@ -227,6 +227,7 @@ export async function chatOverLadder(
         // window — exactly the silent fallback this is here to surface.
         const head = allRoutes[0]!;
         if (route.model !== head.model || route.provider !== head.provider) {
+          recordFallback();
           // lastError is null when the preferred route never ran this turn because
           // quota had already benched it — say that instead of printing "null".
           const why = lastError
@@ -295,7 +296,6 @@ export async function chatOverLadder(
               latencyMs: Date.now() - requestStarted,
               outcome: "success",
               usage: reply.usage,
-              fallback: route.provider !== allRoutes[0]?.provider || route.model !== allRoutes[0]?.model,
             });
             return { ok: true, reply };
           },
