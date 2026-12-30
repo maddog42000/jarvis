@@ -23,6 +23,7 @@ it("records provider-reported usage and bounded activity counters without prompt
   recordHedge();
   recordLocalAction();
   const result = snapshot();
+  expect(result.session).toMatchObject({ requests: 2, failed: 1, inputTokens: 100, outputTokens: 40, hedges: 1, localActions: 1 });
   expect(result.today).toMatchObject({
     requests: 2,
     successful: 1,
