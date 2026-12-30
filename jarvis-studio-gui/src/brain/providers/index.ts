@@ -8,6 +8,7 @@
 
 import type { BrainConfig } from "../config";
 import type { ChatMessage, ToolCall, ToolDeclaration } from "../types";
+import type { TokenUsage } from "../requestTelemetry";
 
 /** A provider's reply for one turn: spoken text and/or tool calls to run. */
 export interface LLMReply {
@@ -15,6 +16,8 @@ export interface LLMReply {
   text: string;
   /** Tool calls the model requested this turn (empty when it just answered). */
   toolCalls: ToolCall[];
+  /** Provider-reported token counts only; absent when the API omits usage. */
+  usage?: TokenUsage;
 }
 
 export interface LLMProvider {
