@@ -16,6 +16,7 @@ type Event =
 
 const KEY = "jarvis.request-telemetry.v1";
 const MAX_EVENTS = 500;
+const SESSION_STARTED_AT = Date.now();
 
 function read(): Event[] {
   try {
@@ -80,17 +81,28 @@ export function snapshot(now = Date.now()) {
   dayStart.setHours(0, 0, 0, 0);
   const today = events.filter((e) => e.at >= dayStart.getTime());
   const requests = today.filter((e): e is Extract<Event, { kind: "request" }> => e.kind === "request");
-  const sum = (field: keyof TokenUsage) => requests.reduce((n, e) => n + (e.usage?.[field] ?? 0), 0);
+  const sum = (rows: typeof requests, field: keyof TokenUsage) => rows.reduce((n, e) => n + (e.usage?.[field] ?? 0), 0);
+  const sessionEvents = events.filter((e) => e.at >= SESSION_STARTED_AT);
+  const sessionRequests = sessionEvents.filter((e): e is Extract<Event, { kind: "request" }> => e.kind === "request");
   return {
+    session: {
+      requests: sessionRequests.length,
+      failed: sessionRequests.filter((e) => e.outcome === "failure").length,
+      fallbacks: sessionEvents.filter((e) => e.kind === "fallback").length,
+      inputTokens: sum(sessionRequests, "inputTokens"),
+      outputTokens: sum(sessionRequests, "outputTokens"),
+      hedges: sessionEvents.filter((e) => e.kind === "hedge").length,
+      localActions: sessionEvents.filter((e) => e.kind === "local_action").length,
+    },
     today: {
       requests: requests.length,
       successful: requests.filter((e) => e.outcome === "success").length,
       failed: requests.filter((e) => e.outcome === "failure").length,
       fallbacks: today.filter((e) => e.kind === "fallback").length,
-      inputTokens: sum("inputTokens"),
-      outputTokens: sum("outputTokens"),
-      cachedTokens: sum("cachedTokens"),
-      reasoningTokens: sum("reasoningTokens"),
+      inputTokens: sum(requests, "inputTokens"),
+      outputTokens: sum(requests, "outputTokens"),
+      cachedTokens: sum(requests, "cachedTokens"),
+      reasoningTokens: sum(requests, "reasoningTokens"),
       hedges: today.filter((e) => e.kind === "hedge").length,
       localActions: today.filter((e) => e.kind === "local_action").length,
       duplicatesPrevented: today.filter((e) => e.kind === "duplicate_prevented").length,
