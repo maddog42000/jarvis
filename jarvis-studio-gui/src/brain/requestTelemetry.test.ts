@@ -23,11 +23,12 @@ it("records provider-reported usage and bounded activity counters without prompt
   recordHedge();
   recordLocalAction();
   const result = snapshot();
-  expect(result.session).toMatchObject({ requests: 2, failed: 1, inputTokens: 100, outputTokens: 40, hedges: 1, localActions: 1 });
+  expect(result.session).toMatchObject({ requests: 2, failed: 1, cancelled: 0, inputTokens: 100, outputTokens: 40, hedges: 1, localActions: 1 });
   expect(result.today).toMatchObject({
     requests: 2,
     successful: 1,
     failed: 1,
+    cancelled: 0,
     inputTokens: 100,
     outputTokens: 40,
     cachedTokens: 12,
@@ -37,6 +38,13 @@ it("records provider-reported usage and bounded activity counters without prompt
   });
   expect(JSON.stringify(result)).not.toContain("prompt");
   expect(JSON.stringify(result)).not.toContain("api_key");
+});
+
+it("tracks cancelled hedge attempts separately from provider failures", () => {
+  recordRequest({ provider: "gemini", model: "slow-model", latencyMs: 6200, outcome: "cancelled" });
+  const result = snapshot();
+  expect(result.session).toMatchObject({ requests: 1, failed: 0, cancelled: 1 });
+  expect(result.today).toMatchObject({ requests: 1, successful: 0, failed: 0, cancelled: 1 });
 });
 
 it("does not invent provider billing data", () => {
