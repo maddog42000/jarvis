@@ -7,6 +7,7 @@
 import { platformFetch, withRetry } from "../tools/httpClient";
 import { bytesToBase64 } from "../tools/base64";
 import { splitKeys } from "../resolveConfig";
+import { recordFallback, recordRequest } from "../requestTelemetry";
 
 const GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
 // Full v3, not turbo: Groq lists 10.3% vs 12% WER, and both return a few-second
@@ -15,6 +16,34 @@ const WHISPER_MODEL = "whisper-large-v3";
 // Biases spelling/vocabulary toward assistant commands. Whisper can echo its prompt
 // on near-silence, so isNoiseTranscript() screens an exact echo.
 const WHISPER_PROMPT = "Hey JARVIS, a voice command for a phone assistant.";
+
+/** Record each billable transcription endpoint attempt, including network retries. */
+async function trackedTranscriptionFetch(
+  provider: string,
+  model: string,
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  const started = Date.now();
+  try {
+    const response = await platformFetch()(url, init);
+    recordRequest({
+      provider,
+      model,
+      latencyMs: Date.now() - started,
+      outcome: response.ok ? "success" : "failure",
+    });
+    return response;
+  } catch (err) {
+    recordRequest({
+      provider,
+      model,
+      latencyMs: Date.now() - started,
+      outcome: "failure",
+    });
+    throw err;
+  }
+}
 
 /** The first recording container the WebView supports (Whisper accepts all). */
 function pickRecordMime(): string {
@@ -117,7 +146,7 @@ export async function transcribeWithGroq(
   if (prompt) form.append("prompt", prompt);
 
   const res = await withRetry(() =>
-    platformFetch()(GROQ_STT_URL, {
+    trackedTranscriptionFetch("groq", WHISPER_MODEL, GROQ_STT_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${groqKey}` },
       body: form,
@@ -158,7 +187,7 @@ export async function transcribeWithVertex(
   const url = `https://${region}-speech.googleapis.com/v2/projects/${encodeURIComponent(project)}/locations/${encodeURIComponent(region)}:recognize`;
 
   const res = await withRetry(() =>
-    platformFetch()(url, {
+    trackedTranscriptionFetch("vertex", "chirp_2", url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -215,6 +244,7 @@ export async function transcribe(
       return await transcribeWithGroq(blob, groqKey, keys.prompt);
     } catch (err) {
       if (!saJson) throw err;
+      recordFallback();
       console.warn("Groq STT failed, falling back to Vertex Chirp:", err);
     }
   }
