@@ -451,12 +451,15 @@ async function geminiSearch(q: string, ctx: HttpToolCtx): Promise<ToolResult> {
   });
   let json: GeminiGroundedResponse | null = null;
   let lastErr = "";
+  let attemptedRoute = false;
   search: for (const raw of GROUNDING_MODELS) {
     const model = liveModelId(raw);
     for (const [keyIndex, key] of keys.entries()) {
       // A grounded call is also a call to the model: skip a key the chat ladder already
       // found spent for it rather than paying another 429 to learn the same thing.
       if (!quota.usable({ provider: "gemini", model, keyIndex })) continue;
+      if (attemptedRoute) recordFallback();
+      attemptedRoute = true;
       const requestStarted = Date.now();
       try {
         json = await postJson<GeminiGroundedResponse>(
@@ -866,7 +869,7 @@ export async function generateImage(prompt: string, ctx: HttpToolCtx): Promise<T
   // both into one opaque `HTTP 429: …` string.
   let lastStatus = 0;
   let lastBody = "";
-  for (const model of IMAGE_GEN_MODELS) {
+  for (const [modelIndex, model] of IMAGE_GEN_MODELS.entries()) {
     let res: Response;
     const requestStarted = Date.now();
     try {
@@ -893,6 +896,7 @@ export async function generateImage(prompt: string, ctx: HttpToolCtx): Promise<T
       // rejection says nothing about the next one. Remember it and move down.
       lastStatus = res.status;
       lastBody = await res.text().catch(() => "");
+      if (modelIndex < IMAGE_GEN_MODELS.length - 1) recordFallback();
       continue;
     }
     const json = (await res.json().catch(() => ({}))) as {
