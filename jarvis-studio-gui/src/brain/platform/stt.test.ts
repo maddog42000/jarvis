@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isNoiseTranscript, transcribe } from "./stt";
+import { clearTelemetry, snapshot } from "../requestTelemetry";
 
 describe("isNoiseTranscript", () => {
   it("screens an echo of the Whisper prompt", () => {
@@ -8,9 +9,21 @@ describe("isNoiseTranscript", () => {
   });
 });
 
-afterEach(() => vi.unstubAllGlobals());
+const telemetryStore = new Map<string, string>();
+const telemetryStorage = {
+  getItem: (key: string) => telemetryStore.get(key) ?? null,
+  setItem: (key: string, value: string) => { telemetryStore.set(key, value); },
+  removeItem: (key: string) => { telemetryStore.delete(key); },
+};
 
-it("transcribes with the first of several pasted Groq keys", async () => {
+afterEach(() => {
+  vi.unstubAllGlobals();
+  telemetryStore.clear();
+});
+
+it("transcribes with the first of several pasted Groq keys and records the provider call", async () => {
+  vi.stubGlobal("localStorage", telemetryStorage);
+  clearTelemetry();
   const auth: string[] = [];
   vi.stubGlobal(
     "fetch",
@@ -23,4 +36,6 @@ it("transcribes with the first of several pasted Groq keys", async () => {
     "open youtube",
   );
   expect(auth).toEqual(["Bearer gsk_first"]);
+  expect(snapshot().today).toMatchObject({ requests: 1, successful: 1, failed: 0 });
+  expect(snapshot().recent[0]).toMatchObject({ provider: "groq", model: "whisper-large-v3", outcome: "success" });
 });
