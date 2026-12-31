@@ -209,7 +209,7 @@ function RequestTelemetryPanel() {
     <Group title="Request & token monitor">
       <div className="sp-field">
         <div className="sp-status">
-          <span className="sp-lamp sp-lamp--on">{d.requests} model requests today</span>
+          <span className="sp-lamp sp-lamp--on">{d.requests} provider requests today</span>
           <button type="button" className="sp-btn sp-btn--quiet" onClick={() => { telemetry.clearTelemetry(); setSnap(telemetry.snapshot()); }}>Reset</button>
         </div>
         <div className="sp-table">
