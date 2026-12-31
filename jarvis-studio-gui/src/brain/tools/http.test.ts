@@ -15,6 +15,7 @@ vi.mock("./httpClient", () => ({
 import { findPlaces, generateImage, webSearch } from "./http";
 import type { HttpToolCtx } from "./http";
 import * as quota from "../quota";
+import { clearTelemetry, snapshot } from "../requestTelemetry";
 
 const ctx = (): HttpToolCtx =>
   ({
@@ -68,6 +69,7 @@ const drew = () => ({
     candidates: [
       { content: { parts: [{ inline_data: { data: "AAA", mime_type: "image/png" } }] } },
     ],
+    usageMetadata: { promptTokenCount: 90, candidatesTokenCount: 25 },
   }),
 });
 
@@ -79,6 +81,17 @@ beforeEach(() => {
 });
 
 describe("generateImage — free tier allocates some image models nothing", () => {
+  const telemetryStore = new Map<string, string>();
+  const telemetryStorage = {
+    getItem: (key: string) => telemetryStore.get(key) ?? null,
+    setItem: (key: string, value: string) => { telemetryStore.set(key, value); },
+    removeItem: (key: string) => { telemetryStore.delete(key); },
+  };
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", telemetryStorage);
+    clearTelemetry();
+    telemetryStore.clear();
+  });
   it("walks past a limit:0 model instead of failing the request on it", async () => {
     resilientFetch.mockResolvedValueOnce(rejected(LIMIT_ZERO)).mockResolvedValueOnce(drew());
 
@@ -89,6 +102,8 @@ describe("generateImage — free tier allocates some image models nothing", () =
     expect(resilientFetch).toHaveBeenCalledTimes(2);
     // Two DIFFERENT models — a retry of the same id would be refused identically.
     expect(urlOf(resilientFetch.mock.calls[0]!)).not.toBe(urlOf(resilientFetch.mock.calls[1]!));
+    expect(snapshot().today).toMatchObject({ requests: 2, successful: 1, failed: 1, inputTokens: 90, outputTokens: 25 });
+    expect(snapshot().recent.map((e) => e.model)).toEqual(["gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"]);
   });
 
   it("never calls a zero-allocation quota 'used up' when every model refuses", async () => {
