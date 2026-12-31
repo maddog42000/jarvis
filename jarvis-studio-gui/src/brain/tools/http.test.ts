@@ -103,7 +103,7 @@ describe("generateImage — free tier allocates some image models nothing", () =
     // Two DIFFERENT models — a retry of the same id would be refused identically.
     expect(urlOf(resilientFetch.mock.calls[0]!)).not.toBe(urlOf(resilientFetch.mock.calls[1]!));
     expect(snapshot().today).toMatchObject({ requests: 2, successful: 1, failed: 1, fallbacks: 1, inputTokens: 90, outputTokens: 25 });
-    expect(snapshot().recent.map((e) => e.model)).toEqual(["gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"]);
+    expect(snapshot().recent.filter((e) => e.kind === "request").map((e) => e.model)).toEqual(["gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"]);
   });
 
   it("never calls a zero-allocation quota 'used up' when every model refuses", async () => {
