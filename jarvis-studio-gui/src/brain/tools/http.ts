@@ -23,6 +23,7 @@ import { geocode, haversineM, prettyDist, type LocationService } from "./locatio
 import { windUnit, wmo } from "../wmoCodes";
 import { liveModelId } from "../modelRemap";
 import * as quota from "../quota";
+import { recordRequest } from "../requestTelemetry";
 
 /** Swap in a single clear message when the device has no connectivity at all —
  *  otherwise keep the tool's own (already user-facing) failure summary. */
@@ -843,6 +844,7 @@ export async function generateImage(prompt: string, ctx: HttpToolCtx): Promise<T
   let lastBody = "";
   for (const model of IMAGE_GEN_MODELS) {
     let res: Response;
+    const requestStarted = Date.now();
     try {
       res = await resilientFetch(
         `${GEMINI_BASE}/models/${model}:generateContent`,
@@ -854,6 +856,7 @@ export async function generateImage(prompt: string, ctx: HttpToolCtx): Promise<T
         45000,
       );
     } catch (err) {
+      recordRequest({ provider: "gemini", model, latencyMs: Date.now() - requestStarted, outcome: "failure" });
       // Transport, not the model — the next id would fail identically.
       return {
         ok: false,
@@ -861,6 +864,7 @@ export async function generateImage(prompt: string, ctx: HttpToolCtx): Promise<T
       };
     }
     if (!res.ok) {
+      recordRequest({ provider: "gemini", model, latencyMs: Date.now() - requestStarted, outcome: "failure" });
       // Every image model is its own quota bucket and its own enablement, so a
       // rejection says nothing about the next one. Remember it and move down.
       lastStatus = res.status;
@@ -869,7 +873,25 @@ export async function generateImage(prompt: string, ctx: HttpToolCtx): Promise<T
     }
     const json = (await res.json().catch(() => ({}))) as {
       candidates?: Array<{ content?: { parts?: GeminiInlinePart[] } }>;
+      usageMetadata?: {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+        cachedContentTokenCount?: number;
+        thoughtsTokenCount?: number;
+      };
     };
+    recordRequest({
+      provider: "gemini",
+      model,
+      latencyMs: Date.now() - requestStarted,
+      outcome: "success",
+      ...(json.usageMetadata ? { usage: {
+        inputTokens: json.usageMetadata.promptTokenCount,
+        outputTokens: json.usageMetadata.candidatesTokenCount,
+        cachedTokens: json.usageMetadata.cachedContentTokenCount,
+        reasoningTokens: json.usageMetadata.thoughtsTokenCount,
+      } } : {}),
+    });
     const imageUrl = extractImage(json);
     if (!imageUrl) {
       // A 200 with no image part almost always means a safety block rather than a
