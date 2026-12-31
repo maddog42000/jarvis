@@ -754,6 +754,13 @@ object NativeOperator {
                     r.headers.forEach { (k, v) -> setRequestProperty(k, v) }
                 }.also { call?.conn = it }
             } catch (e: IOException) {
+                onRequest(
+                    JSONObject()
+                        .put("provider", r.provider)
+                        .put("model", r.model)
+                        .put("latencyMs", (SystemClock.elapsedRealtime() - requestStarted).coerceAtLeast(0))
+                        .put("outcome", "failure"),
+                )
                 throw HttpFail(0, "connection failed: ${e.message}", null)
             }
             try {
