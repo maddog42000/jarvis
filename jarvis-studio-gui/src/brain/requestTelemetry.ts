@@ -11,7 +11,7 @@ export interface TokenUsage {
 }
 
 type Event =
-  | { kind: "request"; at: number; provider: string; model: string; latencyMs: number; outcome: "success" | "failure"; usage?: TokenUsage; fallback?: boolean }
+  | { kind: "request"; at: number; provider: string; model: string; latencyMs: number; outcome: "success" | "failure" | "cancelled"; usage?: TokenUsage; fallback?: boolean }
   | { kind: "hedge" | "fallback" | "local_action" | "duplicate_prevented"; at: number };
 
 const KEY = "jarvis.request-telemetry.v1";
@@ -48,7 +48,7 @@ export function recordRequest(input: {
   provider: string;
   model: string;
   latencyMs: number;
-  outcome: "success" | "failure";
+  outcome: "success" | "failure" | "cancelled";
   usage?: TokenUsage;
   fallback?: boolean;
 }): void {
@@ -88,6 +88,7 @@ export function snapshot(now = Date.now()) {
     session: {
       requests: sessionRequests.length,
       failed: sessionRequests.filter((e) => e.outcome === "failure").length,
+      cancelled: sessionRequests.filter((e) => e.outcome === "cancelled").length,
       fallbacks: sessionEvents.filter((e) => e.kind === "fallback").length,
       inputTokens: sum(sessionRequests, "inputTokens"),
       outputTokens: sum(sessionRequests, "outputTokens"),
@@ -98,6 +99,7 @@ export function snapshot(now = Date.now()) {
       requests: requests.length,
       successful: requests.filter((e) => e.outcome === "success").length,
       failed: requests.filter((e) => e.outcome === "failure").length,
+      cancelled: requests.filter((e) => e.outcome === "cancelled").length,
       fallbacks: today.filter((e) => e.kind === "fallback").length,
       inputTokens: sum(requests, "inputTokens"),
       outputTokens: sum(requests, "outputTokens"),
@@ -107,8 +109,8 @@ export function snapshot(now = Date.now()) {
       localActions: today.filter((e) => e.kind === "local_action").length,
       duplicatesPrevented: today.filter((e) => e.kind === "duplicate_prevented").length,
       avgLatencyMs: requests.length ? Math.round(requests.reduce((n, e) => n + e.latencyMs, 0) / requests.length) : 0,
-      estimatedCostUsd: 0,
-      costNote: "No provider billing data is available; $0.00 is a placeholder estimate, not a verified charge.",
+      estimatedCostUsd: null,
+      costNote: "Provider billing data is unavailable; cost is not estimated.",
     },
     recent: events.slice(-20).reverse(),
   };

@@ -304,7 +304,7 @@ export async function chatOverLadder(
               provider: route.provider,
               model: route.model,
               latencyMs: Date.now() - requestStarted,
-              outcome: "failure",
+              outcome: isAbort(err) ? "cancelled" : "failure",
             });
             return { ok: false, err };
           },
@@ -312,9 +312,16 @@ export async function chatOverLadder(
     };
     const ctlA = linkedAbort(opts?.signal);
     const a = ask(first, ctlA.signal);
+    let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
     const early = backup
-      ? await Promise.race([a, new Promise<null>((r) => setTimeout(() => r(null), HEDGE_AFTER_MS))])
+      ? await Promise.race([
+          a,
+          new Promise<null>((resolve) => {
+            hedgeTimer = setTimeout(() => resolve(null), HEDGE_AFTER_MS);
+          }),
+        ])
       : await a;
+    if (hedgeTimer !== undefined) clearTimeout(hedgeTimer);
     if (early) {
       if (!early.ok) throw early.err;
       noteLatency(first, Date.now() - started);
