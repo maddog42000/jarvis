@@ -102,7 +102,7 @@ describe("generateImage — free tier allocates some image models nothing", () =
     expect(resilientFetch).toHaveBeenCalledTimes(2);
     // Two DIFFERENT models — a retry of the same id would be refused identically.
     expect(urlOf(resilientFetch.mock.calls[0]!)).not.toBe(urlOf(resilientFetch.mock.calls[1]!));
-    expect(snapshot().today).toMatchObject({ requests: 2, successful: 1, failed: 1, inputTokens: 90, outputTokens: 25 });
+    expect(snapshot().today).toMatchObject({ requests: 2, successful: 1, failed: 1, fallbacks: 1, inputTokens: 90, outputTokens: 25 });
     expect(snapshot().recent.map((e) => e.model)).toEqual(["gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"]);
   });
 
@@ -193,7 +193,7 @@ describe("webSearch — grounds only where the free tier allows it", () => {
       "gemini-2.5-flash#k2",
       "gemini-2.5-flash-lite#k1",
     ]);
-    expect(snapshot().today).toMatchObject({ requests: 3, successful: 1, failed: 2 });
+    expect(snapshot().today).toMatchObject({ requests: 3, successful: 1, failed: 2, fallbacks: 2 });
   });
 
   it("skips a key the chat ladder already found spent", async () => {
