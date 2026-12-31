@@ -110,7 +110,7 @@ export function snapshot(now = Date.now()) {
       duplicatesPrevented: today.filter((e) => e.kind === "duplicate_prevented").length,
       avgLatencyMs: requests.length ? Math.round(requests.reduce((n, e) => n + e.latencyMs, 0) / requests.length) : 0,
       estimatedCostUsd: null,
-      costNote: "No provider billing data is available; $0.00 is a placeholder estimate, not a verified charge.",
+      costNote: "Provider billing data is unavailable; cost is not estimated.",
     },
     recent: events.slice(-20).reverse(),
   };
