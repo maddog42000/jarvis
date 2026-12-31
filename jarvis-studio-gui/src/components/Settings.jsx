@@ -213,15 +213,15 @@ function RequestTelemetryPanel() {
           <button type="button" className="sp-btn sp-btn--quiet" onClick={() => { telemetry.clearTelemetry(); setSnap(telemetry.snapshot()); }}>Reset</button>
         </div>
         <div className="sp-table">
-          <div className="quota-row"><span>Session requests</span><span>{snap.session.requests} ({snap.session.failed} failed)</span></div>
+          <div className="quota-row"><span>Session requests</span><span>{snap.session.requests} ({snap.session.failed} failed, {snap.session.cancelled} cancelled)</span></div>
           <div className="quota-row"><span>Session input / output</span><span>{snap.session.inputTokens.toLocaleString()} / {snap.session.outputTokens.toLocaleString()}</span></div>
           <div className="quota-row"><span>Input tokens today</span><span>{d.inputTokens.toLocaleString()}</span></div>
           <div className="quota-row"><span>Output tokens</span><span>{d.outputTokens.toLocaleString()}</span></div>
           <div className="quota-row"><span>Cached / reasoning</span><span>{d.cachedTokens.toLocaleString()} / {d.reasoningTokens.toLocaleString()}</span></div>
-          <div className="quota-row"><span>Failed attempts / fallbacks</span><span>{d.failed} / {d.fallbacks}</span></div>
+          <div className="quota-row"><span>Failed / cancelled / fallbacks</span><span>{d.failed} / {d.cancelled} / {d.fallbacks}</span></div>
           <div className="quota-row"><span>Hedges / local actions</span><span>{d.hedges} / {d.localActions}</span></div>
           <div className="quota-row"><span>Average latency</span><span>{d.avgLatencyMs} ms</span></div>
-          <div className="quota-row"><span>Estimated cost</span><span>$0.00*</span></div>
+          <div className="quota-row"><span>Provider cost</span><span>{d.estimatedCostUsd == null ? "Unavailable" : `${d.estimatedCostUsd.toFixed(4)}`}</span></div>
         </div>
         {recent.length > 0 && <div className="sp-table">{recent.map((e, i) => <div className="quota-row" key={`${e.at}-${i}`}><span className="quota-route">{e.provider}/{e.model}</span><span className="quota-eta">{e.outcome} · {e.latencyMs} ms · {e.usage?.inputTokens ?? "?"}/{e.usage?.outputTokens ?? "?"} tokens</span></div>)}</div>}
         <More>{d.costNote} Token totals are provider-reported only. Prompts, API keys and headers are never stored. Monitoring is local and makes no extra network or AI calls.</More>
