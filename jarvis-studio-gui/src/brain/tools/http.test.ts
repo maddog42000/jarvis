@@ -158,7 +158,16 @@ describe("webSearch — grounds only where the free tier allows it", () => {
     return c;
   };
 
+  const telemetryStore = new Map<string, string>();
+  const telemetryStorage = {
+    getItem: (key: string) => telemetryStore.get(key) ?? null,
+    setItem: (key: string, value: string) => { telemetryStore.set(key, value); },
+    removeItem: (key: string) => { telemetryStore.delete(key); },
+  };
   beforeEach(() => {
+    vi.stubGlobal("localStorage", telemetryStorage);
+    clearTelemetry();
+    telemetryStore.clear();
     postJson.mockReset();
     quota.setStorage(null);
     quota.reset();
@@ -184,6 +193,7 @@ describe("webSearch — grounds only where the free tier allows it", () => {
       "gemini-2.5-flash#k2",
       "gemini-2.5-flash-lite#k1",
     ]);
+    expect(snapshot().today).toMatchObject({ requests: 3, successful: 1, failed: 2 });
   });
 
   it("skips a key the chat ladder already found spent", async () => {
