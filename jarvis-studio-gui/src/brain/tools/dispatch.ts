@@ -45,7 +45,7 @@ import { chatOverLadder } from "../ask";
 import { agentMessage, PC_AGENT, type AgentMessage } from "../agents";
 import type { AgentResult } from "../results";
 import type { WorkflowJournal } from "../workflow";
-import { recordHedge, recordLocalAction, recordRequest } from "../requestTelemetry";
+import { recordDuplicatePrevented, recordHedge, recordLocalAction, recordRequest } from "../requestTelemetry";
 
 export function informationOnly(spec: ActionSpec): boolean {
   if (spec.type === "schedule") return ["get", "list", "show"].includes(String(spec.do ?? "get"));
@@ -738,6 +738,11 @@ async function runPhone(deps: DispatchDeps, goal: string, stayInApp = false): Pr
       summary: `I couldn't start a durable phone task: ${begun.summary}`,
       error: "task_journal_unavailable",
     });
+  }
+  // The native journal reports successful idempotent reuse explicitly. Count only
+  // that confirmed deduplication, not ordinary task starts or conflicting submissions.
+  if ((begun.data as { idempotent?: boolean } | undefined)?.idempotent === true) {
+    recordDuplicatePrevented();
   }
   const taskId = String((begun.data as { taskId?: string } | undefined)?.taskId || id);
   const giveUp = async (result: ToolResult): Promise<ToolResult> => {
