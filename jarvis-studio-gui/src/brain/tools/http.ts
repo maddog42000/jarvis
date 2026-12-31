@@ -23,7 +23,7 @@ import { geocode, haversineM, prettyDist, type LocationService } from "./locatio
 import { windUnit, wmo } from "../wmoCodes";
 import { liveModelId } from "../modelRemap";
 import * as quota from "../quota";
-import { recordRequest } from "../requestTelemetry";
+import { recordFallback, recordRequest } from "../requestTelemetry";
 
 /** Swap in a single clear message when the device has no connectivity at all —
  *  otherwise keep the tool's own (already user-facing) failure summary. */
@@ -357,6 +357,7 @@ export async function webSearch(query: string, ctx: HttpToolCtx): Promise<ToolRe
   const grounded = await geminiSearch(q, ctx);
   const tavilyKeys = ctx.config.keys.tavily ?? [];
   if (grounded.ok || !tavilyKeys.length) return grounded;
+  recordFallback();
   const backup = await tavilySearch(q, tavilyKeys);
   if (backup.ok) return backup;
   return {
@@ -368,6 +369,7 @@ export async function webSearch(query: string, ctx: HttpToolCtx): Promise<ToolRe
 async function tavilySearch(q: string, keys: string[]): Promise<ToolResult> {
   let lastErr = "";
   for (const key of keys) {
+    const requestStarted = Date.now();
     try {
       const json = await postJson<TavilyResponse>(
         "https://api.tavily.com/search",
@@ -377,6 +379,7 @@ async function tavilySearch(q: string, keys: string[]): Promise<ToolResult> {
           timeoutMs: 15000,
         },
       );
+      recordRequest({ provider: "tavily", model: "search", latencyMs: Date.now() - requestStarted, outcome: "success" });
       const results = (json.results ?? []).filter((r) => r.content || r.title);
       const snippets = results.slice(0, 3).map((r) => `- ${r.title ?? ""}: ${r.content ?? ""}`);
       const summary = [json.answer?.trim(), snippets.join("\n")].filter(Boolean).join("\n\n");
@@ -386,6 +389,7 @@ async function tavilySearch(q: string, keys: string[]): Promise<ToolResult> {
         .map((r) => ({ title: r.title || r.url!, uri: r.url! }));
       return { ok: true, summary, data: { sources } };
     } catch (err) {
+      recordRequest({ provider: "tavily", model: "search", latencyMs: Date.now() - requestStarted, outcome: "failure" });
       lastErr = String(err);
     }
   }
@@ -453,6 +457,7 @@ async function geminiSearch(q: string, ctx: HttpToolCtx): Promise<ToolResult> {
       // A grounded call is also a call to the model: skip a key the chat ladder already
       // found spent for it rather than paying another 429 to learn the same thing.
       if (!quota.usable({ provider: "gemini", model, keyIndex })) continue;
+      const requestStarted = Date.now();
       try {
         json = await postJson<GeminiGroundedResponse>(
           `${GEMINI_BASE}/models/${model}:generateContent`,
@@ -463,8 +468,21 @@ async function geminiSearch(q: string, ctx: HttpToolCtx): Promise<ToolResult> {
             timeoutMs: 30000,
           },
         );
+        recordRequest({
+          provider: "gemini",
+          model,
+          latencyMs: Date.now() - requestStarted,
+          outcome: "success",
+          ...(json.usageMetadata ? { usage: {
+            inputTokens: json.usageMetadata.promptTokenCount,
+            outputTokens: json.usageMetadata.candidatesTokenCount,
+            cachedTokens: json.usageMetadata.cachedContentTokenCount,
+            reasoningTokens: json.usageMetadata.thoughtsTokenCount,
+          } } : {}),
+        });
         break search;
       } catch (err) {
+        recordRequest({ provider: "gemini", model, latencyMs: Date.now() - requestStarted, outcome: "failure" });
         lastErr = String(err);
       }
     }
@@ -510,6 +528,12 @@ async function geminiSearch(q: string, ctx: HttpToolCtx): Promise<ToolResult> {
 }
 
 interface GeminiGroundedResponse {
+  usageMetadata?: {
+    promptTokenCount?: number;
+    candidatesTokenCount?: number;
+    cachedContentTokenCount?: number;
+    thoughtsTokenCount?: number;
+  };
   candidates?: Array<{
     content?: { parts?: Array<{ text?: string }> };
     finishReason?: string;
