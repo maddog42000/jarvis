@@ -95,6 +95,8 @@ object NativeOperator {
     private class Run(val taskId: String) {
         val steps = CopyOnWriteArrayList<JSONObject>()
         val benched = CopyOnWriteArrayList<JSONObject>()
+        val modelRequests = CopyOnWriteArrayList<JSONObject>()
+        val modelHedges = java.util.concurrent.atomic.AtomicInteger(0)
         @Volatile var outcome: OperatorOutcome? = null
     }
 
@@ -159,6 +161,8 @@ object NativeOperator {
             val model = HttpLadderModel(
                 routes,
                 onBench = { run.benched += it },
+                onRequest = { run.modelRequests += it },
+                onHedge = { run.modelHedges.incrementAndGet() },
                 onWait = { line ->
                     run.steps += JSONObject().put("line", line).put("ok", true)
                     Log.i(TAG, line)
@@ -232,6 +236,8 @@ object NativeOperator {
             .put("stepCount", steps.size)
             .put("steps", JSONArray(steps.drop(since.coerceIn(0, steps.size))))
             .put("benched", JSONArray(run.benched.toList()))
+            .put("modelRequests", JSONArray(run.modelRequests.toList()))
+            .put("modelHedges", run.modelHedges.get())
         val o = run.outcome ?: return out.put("done", false)
         return out.put("done", true).put(
             "result",
@@ -522,6 +528,8 @@ object NativeOperator {
     private class HttpLadderModel(
         private val routes: List<RouteSpec>,
         private val onBench: (JSONObject) -> Unit,
+        private val onRequest: (JSONObject) -> Unit,
+        private val onHedge: () -> Unit,
         private val onWait: (String) -> Unit,
         private val shouldStop: suspend () -> Boolean,
     ) : OperatorModelClient {
@@ -654,6 +662,7 @@ object NativeOperator {
                 .let { ready -> ready.firstOrNull { routes[it].model != routes[first].model } ?: ready.firstOrNull() }
                 ?: return listOf(first to a.await())
             Log.i(TAG, "${routes[first].provider}/${routes[first].model} slow (>${delayMs}ms) — also asking ${routes[alt].provider}/${routes[alt].model}")
+            onHedge()
             val callB = Call()
             val b = hedgeScope.async { runCatching { post(alt, routes[alt], system, user, images, timeoutMs, callB) } }
             val done = select<Pair<Int, Result<String>>> {
@@ -724,6 +733,9 @@ object NativeOperator {
             timeoutMs: Long,
             call: Call? = null,
         ): String {
+            val requestStarted = SystemClock.elapsedRealtime()
+            var outcome = "failure"
+            var usage: JSONObject? = null
             // The screenshot only travels in the Gemini body. When the ladder falls through
             // to an OpenAI-format route, say so — the prompt promised one, and a model told
             // "attached" invents tap_point coordinates for an image it never got.
@@ -742,6 +754,13 @@ object NativeOperator {
                     r.headers.forEach { (k, v) -> setRequestProperty(k, v) }
                 }.also { call?.conn = it }
             } catch (e: IOException) {
+                onRequest(
+                    JSONObject()
+                        .put("provider", r.provider)
+                        .put("model", r.model)
+                        .put("latencyMs", (SystemClock.elapsedRealtime() - requestStarted).coerceAtLeast(0))
+                        .put("outcome", "failure"),
+                )
                 throw HttpFail(0, "connection failed: ${e.message}", null)
             }
             try {
@@ -764,6 +783,23 @@ object NativeOperator {
                     throw HttpFail(code, text.take(2_000), retryAfter)
                 }
                 val json = JSONObject(text)
+                usage = if (r.format == "gemini") {
+                    json.optJSONObject("usageMetadata")?.let { meta ->
+                        JSONObject()
+                            .put("inputTokens", meta.optInt("promptTokenCount", 0))
+                            .put("outputTokens", meta.optInt("candidatesTokenCount", 0))
+                            .put("cachedTokens", meta.optInt("cachedContentTokenCount", 0))
+                            .put("reasoningTokens", meta.optInt("thoughtsTokenCount", 0))
+                    }
+                } else {
+                    json.optJSONObject("usage")?.let { meta ->
+                        JSONObject()
+                            .put("inputTokens", meta.optInt("prompt_tokens", 0))
+                            .put("outputTokens", meta.optInt("completion_tokens", 0))
+                            .put("cachedTokens", meta.optJSONObject("prompt_tokens_details")?.optInt("cached_tokens", 0) ?: 0)
+                            .put("reasoningTokens", meta.optJSONObject("completion_tokens_details")?.optInt("reasoning_tokens", 0) ?: 0)
+                    }
+                }
                 val reply = if (r.format == "gemini") {
                     val parts = json.optJSONArray("candidates")?.optJSONObject(0)
                         ?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
@@ -780,6 +816,7 @@ object NativeOperator {
                 // returned three in a row (2026-09-23) and each one burned a step as an
                 // "unclear reply" until the task gave up with four routes still untried.
                 if (reply.isEmpty()) throw HttpFail(502, "empty reply: $text", null)
+                outcome = "success"
                 return reply
             } catch (e: HttpFail) {
                 throw e
@@ -789,6 +826,13 @@ object NativeOperator {
                 throw HttpFail(0, "network: ${e.message}", null)
             } finally {
                 conn.disconnect()
+                val event = JSONObject()
+                    .put("provider", r.provider)
+                    .put("model", r.model)
+                    .put("latencyMs", (SystemClock.elapsedRealtime() - requestStarted).coerceAtLeast(0))
+                    .put("outcome", outcome)
+                usage?.let { event.put("usage", it) }
+                onRequest(event)
             }
         }
 

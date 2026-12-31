@@ -88,6 +88,14 @@ export interface OperatorStartResult {
   needsConsent?: boolean;
 }
 
+export interface NativeModelRequest {
+  provider: string;
+  model: string;
+  latencyMs: number;
+  outcome: "success" | "failure";
+  usage?: { inputTokens?: number; outputTokens?: number; cachedTokens?: number; reasoningTokens?: number };
+}
+
 export interface OperatorStatus {
   ok: boolean;
   summary?: string;
@@ -95,6 +103,10 @@ export interface OperatorStatus {
   stepCount?: number;
   steps?: Array<{ line: string; ok: boolean }>;
   benched?: NativeBench[];
+  /** Native provider attempts since task start; caller advances its own cursor. */
+  modelRequests?: NativeModelRequest[];
+  /** Cumulative count, read by the caller using a per-task cursor. */
+  modelHedges?: number;
   result?: {
     ok: boolean;
     summary: string;

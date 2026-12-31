@@ -45,7 +45,7 @@ import { chatOverLadder } from "../ask";
 import { agentMessage, PC_AGENT, type AgentMessage } from "../agents";
 import type { AgentResult } from "../results";
 import type { WorkflowJournal } from "../workflow";
-import { recordLocalAction } from "../requestTelemetry";
+import { recordDuplicatePrevented, recordHedge, recordLocalAction, recordRequest } from "../requestTelemetry";
 
 export function informationOnly(spec: ActionSpec): boolean {
   if (spec.type === "schedule") return ["get", "list", "show"].includes(String(spec.do ?? "get"));
@@ -739,6 +739,11 @@ async function runPhone(deps: DispatchDeps, goal: string, stayInApp = false): Pr
       error: "task_journal_unavailable",
     });
   }
+  // The native journal reports successful idempotent reuse explicitly. Count only
+  // that confirmed deduplication, not ordinary task starts or conflicting submissions.
+  if ((begun.data as { idempotent?: boolean } | undefined)?.idempotent === true) {
+    recordDuplicatePrevented();
+  }
   const taskId = String((begun.data as { taskId?: string } | undefined)?.taskId || id);
   const giveUp = async (result: ToolResult): Promise<ToolResult> => {
     await phone.finishTask?.(taskId, "failed", result.summary).catch(() => undefined);
@@ -792,6 +797,8 @@ async function runPhone(deps: DispatchDeps, goal: string, stayInApp = false): Pr
 
   // ── Relay progress until the native task finishes ─────────────────────────
   let since = 0;
+  let modelRequestSince = 0;
+  let modelHedgesSeen = 0;
   let misses = 0;
   let stopSent = false;
   for (;;) {
@@ -817,6 +824,22 @@ async function runPhone(deps: DispatchDeps, goal: string, stayInApp = false): Pr
       continue;
     }
     misses = 0;
+    const nativeRequests = st.modelRequests ?? [];
+    for (const req of nativeRequests.slice(modelRequestSince)) {
+      recordRequest({
+        provider: req.provider,
+        model: req.model,
+        latencyMs: req.latencyMs,
+        outcome: req.outcome,
+        usage: req.usage,
+      });
+    }
+    modelRequestSince = nativeRequests.length;
+    const nativeHedges = st.modelHedges ?? 0;
+    while (modelHedgesSeen < nativeHedges) {
+      recordHedge();
+      modelHedgesSeen++;
+    }
     for (const s of st.steps ?? []) {
       deps.onAgentEvent?.({ event: "agent_step", data: { id, line: s.line, ok: s.ok } });
     }
