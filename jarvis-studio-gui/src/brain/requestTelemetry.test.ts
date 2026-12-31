@@ -49,7 +49,7 @@ it("tracks cancelled hedge attempts separately from provider failures", () => {
 
 it("does not invent provider billing data", () => {
   expect(snapshot().today).toMatchObject({
-    estimatedCostUsd: 0,
+    estimatedCostUsd: null,
     costNote: expect.stringContaining("not a verified charge"),
   });
 });
